@@ -89,8 +89,10 @@ class MLP(nn.Module):
     ) -> Float[Tensor, "batch seq_len d_model"]:
 
         # TODO, complete
-        
-        return torch.empty(1)
+        x = self.fc1(x)
+        x = self.gelu(x)
+        x = self.fc2(x)
+        return x
         
 
 class DecoderBlock(nn.Module):
