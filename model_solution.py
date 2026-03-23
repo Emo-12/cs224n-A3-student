@@ -39,6 +39,7 @@ class CausalAttention(nn.Module):
         # Using attention dim from attention is all you need
         assert config.d_model % config.n_heads == 0
         self.d_attention = int(config.d_model / config.n_heads)
+        self.n_heads = config.n_heads
 
         #self.c_attn = nn.Linear(config.d_model, 3 * config.d_model)
 
@@ -62,8 +63,30 @@ class CausalAttention(nn.Module):
     ) -> Float[Tensor, "batch seq_len d_model"]:
 
         # TODO, complete 
-        return torch.empty(1)
-
+        batch, seq_len, d_model = x.shape
+        # 1.将x线性投影得到K,Q,V  batch, seq_len, d_attention * n_heads
+        Q = self.W_q(x)
+        K = self.W_k(x)
+        V = self.W_v(x)
+        # 2.将K,Q,V拆分成多头 batch, n_heads, seq_len, d_attention
+        Q = Q.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
+        K = K.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
+        V = V.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
+        # 3.计算注意力分数 batch, n_heads, seq_len, seq_len
+        scores = torch.matmul(Q, K.transpose(2, 3)) / math.sqrt(self.d_attention)
+        # 4.应用causal mask，使用一个非常大的负数来屏蔽掉未来的token
+        mask = self.causal_mask[:, :, :seq_len, :seq_len]
+        scores = scores.masked_fill(mask == 0, float("-inf"))
+        # 5.对注意力分数进行softmax，得到注意力权重 batch, n_heads, seq_len, seq_len
+        weights = softmax(scores, dim = -1)
+        # 6.将注意力权重与V相乘，得到多头注意力 batch, n_heads, seq_len, d_attention
+        attention = torch.matmul(weights, V)
+        # 7.将多头注意力拼接起来 batch, seq_len, d_attention * n_heads
+        attention = attention.transpose(1, 2).contiguous()
+        attention = attention.view(batch, seq_len, self.d_attention * self.n_heads)
+        # 8.通过线性层得到最终的输出 batch, seq_len, d_model
+        output = self.W_o(attention)
+        return output
 
 
 class GELU(nn.Module):
