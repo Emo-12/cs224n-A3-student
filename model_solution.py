@@ -202,7 +202,12 @@ class Transformer(nn.Module):
     ) -> Int[Tensor, "batch_size seq_len+num_new_tokens"]:
 
         # TODO, complete
-        return torch.empty(1)
+        for _ in range(num_new_tokens):
+            logits = self.forward(x) # (batch, seq_len, vocab_size)
+            next_token_logits = logits[:, -1, :] # (batch, vocab_size)
+            next_token = torch.argmax(next_token_logits, dim=-1, keepdim=True) # (batch, 1)
+            x = torch.cat([x, next_token], dim=1) # (batch, seq_len+1)
+        return x
 
 
     def get_loss_on_batch(
