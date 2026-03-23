@@ -64,27 +64,27 @@ class CausalAttention(nn.Module):
 
         # TODO, complete 
         batch, seq_len, d_model = x.shape
-        # 1.将x线性投影得到K,Q,V  batch, seq_len, d_attention * n_heads
+        # 1.将x线性投影得到K,Q,V  (batch, seq_len, d_attention * n_heads)
         Q = self.W_q(x)
         K = self.W_k(x)
         V = self.W_v(x)
-        # 2.将K,Q,V拆分成多头 batch, n_heads, seq_len, d_attention
+        # 2.将K,Q,V拆分成多头 (batch, n_heads, seq_len, d_attention)
         Q = Q.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
         K = K.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
         V = V.view(batch, seq_len, self.n_heads, self.d_attention).transpose(1, 2)
         # 3.计算注意力分数 batch, n_heads, seq_len, seq_len
         scores = torch.matmul(Q, K.transpose(2, 3)) / math.sqrt(self.d_attention)
-        # 4.应用causal mask，使用一个非常大的负数来屏蔽掉未来的token
+        # 4.应用causal mask，使用负无穷来屏蔽掉未来的token
         mask = self.causal_mask[:, :, :seq_len, :seq_len]
         scores = scores.masked_fill(mask == 0, float("-inf"))
-        # 5.对注意力分数进行softmax，得到注意力权重 batch, n_heads, seq_len, seq_len
+        # 5.对注意力分数进行softmax，得到注意力权重 (batch, n_heads, seq_len, seq_len)
         weights = softmax(scores, dim = -1)
-        # 6.将注意力权重与V相乘，得到多头注意力 batch, n_heads, seq_len, d_attention
+        # 6.将注意力权重与V相乘，得到多头注意力 (batch, n_heads, seq_len, d_attention)
         attention = torch.matmul(weights, V)
         # 7.将多头注意力拼接起来 batch, seq_len, d_attention * n_heads
         attention = attention.transpose(1, 2).contiguous()
         attention = attention.view(batch, seq_len, self.d_attention * self.n_heads)
-        # 8.通过线性层得到最终的输出 batch, seq_len, d_model
+        # 8.通过线性层得到最终的输出 (batch, seq_len, d_model)
         output = self.W_o(attention)
         return output
 
@@ -133,7 +133,11 @@ class DecoderBlock(nn.Module):
     ) -> Float[Tensor, "batch seq_len d_model"]:
 
         # TODO complete
-        return torch.empty(1)
+        # 1.attention layer (batch, seq_len, d_model)
+        x = x + self.attention(self.pre_layer_norm(x))
+        # 2. MLP layer (batch, seq_len, d_model)
+        x = x+ self.mlp(self.post_layer_norm(x))
+        return x
 
 
 class Transformer(nn.Module):
@@ -175,7 +179,20 @@ class Transformer(nn.Module):
     ) -> Float[Tensor, "batch seq_len vocab_size"]:
 
         # TODO, complete
-        return torch.empty(1)
+        # 1. 生成词向量
+        token_embeddings = self.embeddings(x) # (batch, seq_len, d_model)
+        # 2. 生成位置编码
+        positions = torch.arange(x.shape[1], device=x.device).unsqueeze(0) # (1, seq_len)
+        position_embeddings = self.position_embeddings(positions) # (1, seq_len, d_model)
+        # 3. 将词向量和位置编码相加，得到输入到transformer block的表示
+        x = token_embeddings + position_embeddings # (batch, seq_len, d_model)
+        # 4. 依次通过每个transformer block
+        for block in self.backbone:
+            x = block(x)
+        # 5. 最后通过一个layer norm和线性层得到logits
+        x = self.final_layer_norm(x) # (batch, seq_len, d_model)
+        logits = self.lm_head(x) # (batch, seq_len, vocab_size)
+        return logits
 
     @torch.no_grad()
     def generate(
