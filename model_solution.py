@@ -216,7 +216,18 @@ class Transformer(nn.Module):
     ) -> Float[Tensor, ""]:
 
         # TODO, complete
-        return torch.empty(1)
+        # 1. 前向传播得到logits
+        logits = self.forward(input_ids)
+        batch, seq_len, vocab_size = logits.shape
+        # 2.构造labels
+        labels = input_ids[:, 1:].contiguous() # (batch, seq_len-1)
+        logits = logits[:, :-1, :].contiguous() # (batch, seq_len-1, vocab_size)
+        # 3.重塑logits和labels以计算交叉熵损失
+        logits = logits.view(-1, vocab_size) # (batch*(seq_len-1), vocab_size)
+        labels = labels.view(-1) # (batch*(seq_len-1))
+        # 4. 计算交叉熵损失
+        loss = F.cross_entropy(logits, labels)
+        return loss
 
 
     @classmethod
